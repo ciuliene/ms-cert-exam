@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import random
 import string
@@ -37,7 +38,10 @@ def _build_prompt(exam: Exam, count: int) -> str:
     )
 
 
-def _parse_questions(raw: str) -> list[Question]:
+def _parse_questions(raw: str | None) -> list[Question]:
+    if raw is None:
+        return []
+
     # Sometimes the model wraps JSON in markdown code blocks; strip those.
     text = raw.strip()
     if text.startswith("```"):
@@ -72,16 +76,8 @@ def _parse_questions(raw: str) -> list[Question]:
     return questions
 
 
-def generate_questions(exam: Exam, count: int) -> list[Question]:
-    """Generate exam questions using the Moonshot AI API."""
-    if not CONFIG.ai_enabled:
-        raise RuntimeError("MOONSHOT_API_KEY is not set. Cannot generate questions via AI.")
-
-    client = OpenAI(
-        api_key=CONFIG.moonshot_api_key,
-        base_url=CONFIG.moonshot_base_url,
-    )
-
+def _generate_batch(exam: Exam, count: int, client: OpenAI) -> list[Question]:
+    """Generate a single batch of questions."""
     prompt = _build_prompt(exam, count)
     completion = client.chat.completions.create(
         model=CONFIG.moonshot_model,
@@ -90,8 +86,56 @@ def generate_questions(exam: Exam, count: int) -> list[Question]:
             {"role": "user", "content": prompt},
         ],
     )
-
     content = completion.choices[0].message.content
-    if not content:
-        raise ValueError("Received empty response from AI.")
     return _parse_questions(content)
+
+
+def _split_into_batches(total: int, max_batch_size: int = 4) -> list[int]:
+    """Split total count into batches of at most max_batch_size."""
+    batches = []
+    remaining = total
+    while remaining > 0:
+        batch = min(remaining, max_batch_size)
+        batches.append(batch)
+        remaining -= batch
+    return batches
+
+
+def generate_questions(exam: Exam, count: int) -> list[Question]:
+    """Generate exam questions using the Moonshot AI API.
+
+    Uses parallel batches to speed up generation. Each batch requests
+    a smaller number of questions concurrently."""
+    if not CONFIG.ai_enabled:
+        raise RuntimeError("MOONSHOT_API_KEY is not set. Cannot generate questions via AI.")
+
+    client = OpenAI(
+        api_key=CONFIG.moonshot_api_key,
+        base_url=CONFIG.moonshot_base_url,
+    )
+
+    batches = _split_into_batches(count, max_batch_size=4)
+    all_questions: list[Question] = []
+    failed_batches = 0
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(batches)) as executor:
+        futures = {
+            executor.submit(_generate_batch, exam, batch_size, client): batch_size
+            for batch_size in batches
+        }
+        for future in concurrent.futures.as_completed(futures):
+            batch_size = futures[future]
+            try:
+                questions = future.result()
+                all_questions.extend(questions)
+            except Exception:
+                failed_batches += 1
+
+    if failed_batches > 0:
+        raise RuntimeError(
+            f"{failed_batches}/{len(batches)} batch(es) failed. "
+            f"Only {len(all_questions)}/{count} questions generated."
+        )
+
+    # Truncate to the requested count in case we got extras
+    return all_questions[:count]

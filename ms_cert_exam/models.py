@@ -72,5 +72,5 @@ class ExamResult(BaseModel):
 
     @property
     def passed(self) -> bool:
-        # Microsoft typically requires ~700/1000 (70%)
-        return self.score_percent >= 70.0
+        # Microsoft typically requires ~800/1000 (80%)
+        return self.score_percent >= 80.0
