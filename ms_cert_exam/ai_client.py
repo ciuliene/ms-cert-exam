@@ -92,4 +92,6 @@ def generate_questions(exam: Exam, count: int) -> list[Question]:
     )
 
     content = completion.choices[0].message.content
+    if not content:
+        raise ValueError("Received empty response from AI.")
     return _parse_questions(content)
