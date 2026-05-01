@@ -14,6 +14,8 @@ class Exam(BaseModel):
     levels: list[str] = Field(default_factory=list)
     roles: list[str] = Field(default_factory=list)
     products: list[str] = Field(default_factory=list)
+    duration_minutes: int = 0
+    skills: list[str] = Field(default_factory=list)
 
     def __str__(self) -> str:
         parts = [f"{self.display_name}: {self.title}"]
