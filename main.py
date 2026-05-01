@@ -58,17 +58,22 @@ def main() -> int:
     console.print(f"\n[bold]Selected:[/bold] {exam.display_name} – {exam.title}")
 
     if CONFIG.ai_enabled:
-        console.print(
-            f"[dim]AI generation enabled ({CONFIG.moonshot_model}). "
-            f"Generating {CONFIG.questions_per_exam} questions…[/dim]"
-        )
-        try:
-            questions = generate_questions(exam, CONFIG.questions_per_exam)
-        except Exception as exc:
-            console.print(
-                f"[yellow]AI generation failed ({exc}). Falling back to built-in questions.[/yellow]"
-            )
-            questions = get_fallback_questions(CONFIG.questions_per_exam)
+        # Show a spinner because generation can take minutes on reasoning models
+        with console.status(
+            f"[bold green]AI generation enabled ({CONFIG.moonshot_model}). "
+            f"Generating {CONFIG.questions_per_exam} questions…[/bold green]\n"
+            "[dim]Large reasoning models like kimi-k2.6 can take several minutes. "
+            "Press Ctrl+C to cancel and use fallback questions.[/dim]",
+            spinner="dots",
+        ):
+            try:
+                questions = generate_questions(exam, CONFIG.questions_per_exam)
+            except Exception as exc:
+                console.print(
+                    f"\n[yellow]AI generation failed ({exc}). "
+                    f"Falling back to built-in questions.[/yellow]"
+                )
+                questions = get_fallback_questions(CONFIG.questions_per_exam)
     else:
         console.print(
             "[yellow]MOONSHOT_API_KEY not set. Using built-in fallback questions.[/yellow]\n"

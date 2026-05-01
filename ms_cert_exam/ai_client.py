@@ -7,7 +7,7 @@ import random
 import string
 from typing import Any
 
-import httpx
+from openai import OpenAI
 
 from ms_cert_exam.models import Exam, Question
 from ms_cert_exam.config import CONFIG
@@ -77,27 +77,19 @@ def generate_questions(exam: Exam, count: int) -> list[Question]:
     if not CONFIG.ai_enabled:
         raise RuntimeError("MOONSHOT_API_KEY is not set. Cannot generate questions via AI.")
 
+    client = OpenAI(
+        api_key=CONFIG.moonshot_api_key,
+        base_url=CONFIG.moonshot_base_url,
+    )
+
     prompt = _build_prompt(exam, count)
-    payload = {
-        "model": CONFIG.moonshot_model,
-        "messages": [
+    completion = client.chat.completions.create(
+        model=CONFIG.moonshot_model,
+        messages=[
             {"role": "system", "content": "You are a helpful assistant that outputs strict JSON only."},
             {"role": "user", "content": prompt},
         ],
-        "temperature": 0.7,
-    }
+    )
 
-    with httpx.Client(timeout=CONFIG.request_timeout) as client:
-        response = client.post(
-            f"{CONFIG.moonshot_base_url}/chat/completions",
-            headers={
-                "Authorization": f"Bearer {CONFIG.moonshot_api_key}",
-                "Content-Type": "application/json",
-            },
-            json=payload,
-        )
-        response.raise_for_status()
-        data = response.json()
-
-    content = data["choices"][0]["message"]["content"]
+    content = completion.choices[0].message.content
     return _parse_questions(content)
