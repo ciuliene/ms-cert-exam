@@ -1,0 +1,9 @@
+[project]
+name = "ms-cert-exam"
+version = "0.1.0"
+description = "A python script to help prepare for Microsoft certification exams by providing practice questions and answers."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "python-dotenv>=1.2.2",
+]
